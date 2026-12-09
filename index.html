@@ -92,16 +92,14 @@
     box-shadow:0 30px 70px rgba(80,50,10,.3); }
   .panel h2{ margin:0 0 4px; font-size:19px; color:var(--orange); letter-spacing:.06em; }
   .panel .hint{ margin:0 0 16px; font-size:12px; color:var(--muted); line-height:1.6; }
-  .col-head{ display:grid; grid-template-columns:1fr 92px 60px 34px; gap:8px; font-size:11px; color:var(--muted);
-    padding:0 2px 4px; }
-  .col-head span:not(:first-child){ text-align:center; }
-  .prize-row{ display:grid; grid-template-columns:1fr 92px 60px 34px; gap:8px; align-items:center; margin-bottom:8px; }
-  .prize-row input{ padding:10px 11px; border-radius:9px; border:1px solid var(--line); background:#fff;
-    color:var(--ink); font-size:15px; }
-  .prize-row input.w{ text-align:right; font-variant-numeric:tabular-nums; }
-  .prize-row .pct{ text-align:center; font-size:13px; font-weight:700; color:var(--gold-deep); font-variant-numeric:tabular-nums; }
-  .prize-row .del{ width:34px; height:38px; border-radius:9px; border:1px solid rgba(200,98,47,.4);
-    background:transparent; color:var(--orange); cursor:pointer; font-size:16px; }
+  .prize-card{ border:1px solid var(--line); border-radius:11px; padding:10px 11px; margin-bottom:9px; background:#fff; }
+  .pc-top{ display:flex; gap:8px; align-items:center; }
+  .pc-top input.name{ flex:1; padding:10px 11px; border-radius:9px; border:1px solid var(--line); background:#fff; color:var(--ink); font-size:15px; }
+  .pc-top .del{ width:34px; height:38px; flex:none; border-radius:9px; border:1px solid rgba(200,98,47,.4); background:transparent; color:var(--orange); cursor:pointer; font-size:16px; }
+  .pc-nums{ display:flex; align-items:center; gap:12px; margin-top:8px; flex-wrap:wrap; }
+  .pc-nums label{ font-size:12px; color:var(--muted); display:flex; align-items:center; gap:5px; }
+  .pc-nums input{ width:56px; padding:7px 8px; border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--ink); font-size:14px; text-align:right; font-variant-numeric:tabular-nums; }
+  .pc-stat{ margin-left:auto; font-size:12px; color:var(--gold-deep); font-variant-numeric:tabular-nums; }
   .add-btn{ width:100%; margin-top:6px; padding:11px; border-radius:11px; border:1px dashed var(--gold);
     background:rgba(203,162,78,.08); color:var(--gold-deep); font-weight:700; cursor:pointer; font-size:14px; }
   .warn{ color:var(--orange); font-size:12px; margin-top:10px; min-height:1em; }
@@ -116,6 +114,7 @@
   .panel select{ padding:9px 12px; border-radius:9px; background:#fff; color:var(--ink);
     border:1px solid var(--line); font-size:14px; font-weight:600; cursor:pointer; font-family:inherit; }
   .sec-title{ margin:16px 0 4px; font-size:13px; color:var(--muted); }
+  .sync-status.ok{ color:#3c5e38; } .sync-status.err{ color:#c0392b; }
   .panel-actions{ display:flex; gap:10px; margin-top:18px; }
   .btn{ flex:1; padding:12px; border-radius:11px; cursor:pointer; font-size:14px; font-weight:700; border:1px solid var(--line); }
   .btn.ghost{ background:transparent; color:var(--muted); }
@@ -123,6 +122,8 @@
 
   #confetti{ position:fixed; inset:0; z-index:25; pointer-events:none; }
 </style>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
 </head>
 <body>
 
@@ -134,7 +135,7 @@
 
 <div class="stage">
   <div class="brand">
-    <div class="date" id="bDate">2026.12.14 — 12.28</div>
+    <div class="date" id="bDate">2026.12.14 — 12.31</div>
     <h1>聖誕<b>轉</b>好運</h1>
     <div class="sub" id="bSub">消費不限金額，每筆轉一次，抽好禮！</div>
   </div>
@@ -157,9 +158,10 @@
   <div class="panel">
     <h2>後台設定</h2>
     <p class="hint">客人看不到這頁。每格看起來一樣大，實際中獎由「機率」權重決定。<br>右欄即時顯示每個獎項的實際中獎機率。</p>
-    <div class="col-head"><span>獎項名稱</span><span>機率權重</span><span>實際%</span><span></span></div>
+    <p class="hint" style="margin:0 0 8px;">每個獎項設「機率權重」與「份數」。份數填 <b>0 ＝不限</b>；份數抽完即<b>售罄</b>（仍顯示在轉盤，但不會中）。</p>
     <div id="prizeRows"></div>
     <button class="add-btn" id="addPrize">＋ 新增獎項</button>
+    <button class="add-btn" id="resetStock" style="margin-top:8px; border-style:solid; border-color:var(--orange); color:var(--orange); background:rgba(200,98,47,.07);">↺ 重設庫存（所有份數歸零重算）</button>
     <div class="warn" id="warn"></div>
 
     <div class="sec-title">音效</div>
@@ -186,6 +188,18 @@
       </select>
     </div>
 
+    <div class="sec-title">雲端同步（兩台共用庫存）</div>
+    <p class="hint" style="margin:0 0 8px;">兩台平板輸入<b>同一個房間代碼</b>就連在一起：獎項／機率／份數即時同步，<b>庫存共用一池</b>——不管哪台抽中都會一起扣，抽完兩台都停。</p>
+    <div class="field">
+      <label for="syncOn">開啟雲端同步</label>
+      <span class="switch"><input type="checkbox" id="syncOn"></span>
+    </div>
+    <div class="field" style="border:none;">
+      <label for="syncRoom">房間代碼（兩台要一樣）</label>
+      <input type="text" id="syncRoom" value="milan" style="width:140px; text-align:right; padding:6px 8px; border:1px solid var(--line); border-radius:8px;">
+    </div>
+    <div class="warn" id="syncStatus" style="color:var(--muted);">未連線</div>
+
     <div class="sec-title">分享給客人</div>
     <p class="hint" style="margin:0 0 8px;">把目前的獎項、機率、音樂編碼成一條連結。客人打開這條連結，看到的就是你現在設定的這組（存在你裝置的設定不會自動跟著走，要用這條連結）。</p>
     <button class="add-btn" id="shareBtn" style="border-style:solid; background:rgba(79,122,74,.1); border-color:#4f7a4a; color:#3c5e38;">🔗 複製分享連結</button>
@@ -205,12 +219,12 @@
     sound: { on:true, reveal:"openbell" },
     bgm: "none",
     prizes: [
-      { name:"Twilly 絲巾",   weight:3  },
-      { name:"折價券 $1000",  weight:8  },
-      { name:"折價券 $500",   weight:20 },
-      { name:"精品小物",      weight:18 },
-      { name:"再接再厲",      weight:41 },
-      { name:"神秘好禮",      weight:10 }
+      { name:"Twilly 絲巾",   weight:3,  qty:5  },
+      { name:"折價券 $1000",  weight:8,  qty:10 },
+      { name:"折價券 $500",   weight:20, qty:30 },
+      { name:"精品小物",      weight:18, qty:40 },
+      { name:"再接再厲",      weight:41, qty:0  },
+      { name:"神秘好禮",      weight:10, qty:15 }
     ]
   };
   var KEY = "milan_xmas_wheel_v1";
@@ -220,8 +234,72 @@
       return (s && Array.isArray(s.prizes) && s.prizes.length) ? Object.assign(clone(DEFAULT), s) : clone(DEFAULT);
     }catch(e){ return clone(DEFAULT); }
   }
-  function save(){ localStorage.setItem(KEY, JSON.stringify(cfg)); }
+  function save(){ localStorage.setItem(KEY, JSON.stringify(cfg)); if(typeof SYNC!=="undefined" && SYNC && SYNC.enabled && !SYNC.applying) syncPushState(); }
   var cfg = load();
+
+  // ===== 雲端同步（Firebase，共用庫存；沿用抽獎機的專案，資料放 rooms/xmas-<房間>）=====
+  var FIREBASE_CONFIG = {
+    apiKey:"AIzaSyAV8JdZQseqgJ-wkbYhY4-GPiLnkmCBa9g",
+    authDomain:"milan-lucky-draw.firebaseapp.com",
+    databaseURL:"https://milan-lucky-draw-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId:"milan-lucky-draw", storageBucket:"milan-lucky-draw.firebasestorage.app",
+    messagingSenderId:"247569512002", appId:"1:247569512002:web:e69371330a832216e85fdb"
+  };
+  var SYNC_KEY="milan_xmas_sync_v1";
+  var SYNC=(function(){ var s={}; try{ s=JSON.parse(localStorage.getItem(SYNC_KEY))||{}; }catch(e){ s={}; }
+    return { enabled:!!s.enabled, room:s.room||"milan",
+      clientId:s.clientId||(Math.random().toString(36).slice(2)+Date.now().toString(36)),
+      applying:false, db:null, stateRef:null, wonRef:null, won:{}, ready:false }; })();
+  function saveSyncPrefs(){ localStorage.setItem(SYNC_KEY, JSON.stringify({ enabled:SYNC.enabled, room:SYNC.room, clientId:SYNC.clientId })); }
+  function wonKey(name){ return btoa(unescape(encodeURIComponent(String(name)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+  function setSyncStatus(txt,cls){ var el=document.getElementById("syncStatus"); if(!el) return;
+    if(txt===undefined) txt=SYNC.enabled?(SYNC.ready?"已連線（房間："+SYNC.room+"）":"連線中…"):"未連線";
+    if(cls===undefined) cls=(SYNC.enabled&&SYNC.ready)?"ok":"";
+    el.textContent=txt; el.className="sync-status"+(cls?" "+cls:""); }
+  function renderSyncUI(){ if(!document.getElementById("syncOn")) return;
+    document.getElementById("syncOn").checked=SYNC.enabled; document.getElementById("syncRoom").value=SYNC.room; setSyncStatus(); }
+  function syncBase(){ return "rooms/xmas-"+(SYNC.room||"milan"); }
+  function syncInit(){
+    if(!SYNC.enabled){ setSyncStatus(); return; }
+    if(typeof firebase==="undefined"||!firebase.initializeApp){ setSyncStatus("無法載入 Firebase（檢查網路）","err"); return; }
+    try{ if(!(firebase.apps&&firebase.apps.length)) firebase.initializeApp(FIREBASE_CONFIG); SYNC.db=firebase.database(); }
+    catch(e){ setSyncStatus("Firebase 初始化失敗","err"); return; }
+    syncAttach();
+  }
+  function syncDetach(){ if(SYNC.stateRef)SYNC.stateRef.off(); if(SYNC.wonRef)SYNC.wonRef.off(); SYNC.stateRef=SYNC.wonRef=null; SYNC.ready=false; }
+  function syncAttach(){
+    syncDetach(); if(!SYNC.db) return;
+    SYNC.stateRef=SYNC.db.ref(syncBase()+"/state");
+    SYNC.wonRef=SYNC.db.ref(syncBase()+"/won");
+    SYNC.stateRef.on("value", onRemoteState, function(){ setSyncStatus("讀取失敗（檢查資料庫規則）","err"); });
+    SYNC.wonRef.on("value", function(snap){ SYNC.won=snap.val()||{}; if(mask.classList.contains("open")) refreshStat(); });
+    SYNC.ready=true; setSyncStatus();
+    SYNC.stateRef.once("value").then(function(snap){ if(!snap.exists()) syncPushState(); });   // 雲端空→用本機種子
+  }
+  var _pushT=null;
+  function syncPushState(){ if(!SYNC.enabled||!SYNC.stateRef) return; clearTimeout(_pushT); _pushT=setTimeout(function(){
+    var payload={ prizes:cfg.prizes.map(function(p){ return {name:p.name,weight:p.weight,qty:p.qty||0}; }),
+      sound:cfg.sound, bgm:cfg.bgm, _by:SYNC.clientId, _ts:Date.now() };
+    SYNC.stateRef.set(payload).catch(function(){ setSyncStatus("寫入失敗（檢查規則）","err"); });
+  },350); }
+  function onRemoteState(snap){ var v=snap.val(); if(!v){ setSyncStatus(); return; }
+    if(v._by===SYNC.clientId){ setSyncStatus(); return; }
+    SYNC.applying=true;
+    if(v.prizes&&v.prizes.length) cfg.prizes=v.prizes.map(function(p){ return {name:p.name,weight:p.weight,qty:p.qty||0}; });
+    if(v.sound) cfg.sound=v.sound; if(typeof v.bgm==="string") cfg.bgm=v.bgm;
+    save(); SYNC.applying=false;
+    buildWheel(); if(mask.classList.contains("open")) renderPanel();
+    setSyncStatus();
+  }
+  // 中獎扣庫存：雲端原子加一（兩台同時也不會記錯數）
+  function awardStock(p){
+    if(!p || !(p.qty>0)) return;
+    if(SYNC.enabled && SYNC.wonRef){ SYNC.wonRef.child(wonKey(p.name)).transaction(function(c){ return (c||0)+1; }); }
+    else { p.won=(p.won||0)+1; save(); }
+  }
+  function resetStockCloud(){ if(SYNC.enabled && SYNC.wonRef) SYNC.wonRef.set(null); }
+  function setSyncEnabled(on){ SYNC.enabled=!!on; saveSyncPrefs(); if(SYNC.enabled) syncInit(); else { syncDetach(); setSyncStatus(); } }
+  function setSyncRoom(room){ SYNC.room=(room||"milan").trim()||"milan"; saveSyncPrefs(); if(SYNC.enabled) syncInit(); }
 
   var $ = function(id){ return document.getElementById(id); };
   var wheelEl=$("wheel"), resultEl=$("result"), spinBtn=$("spinBtn"), mask=$("mask");
@@ -269,11 +347,14 @@
   }
 
   // ===== 權重抽選 =====
+  function wonOf(p){ return (SYNC.enabled && SYNC.ready) ? (SYNC.won[wonKey(p.name)]||0) : (p.won||0); }  // 同步時以雲端份數為準
+  function inStock(p){ return !(p.qty>0) ? true : wonOf(p) < p.qty; }          // 份數>0 才算有限；抽完即售罄
+  function effWeight(p){ return (p.weight>0 && inStock(p)) ? p.weight : 0; }   // 售罄或機率0 → 實際權重0
   function pickWeighted(){
-    var total=cfg.prizes.reduce(function(a,p){ return a+Math.max(0,p.weight||0); },0);
-    if(total<=0) return Math.floor(Math.random()*cfg.prizes.length);
+    var total=cfg.prizes.reduce(function(a,p){ return a+effWeight(p); },0);
+    if(total<=0) return Math.floor(Math.random()*cfg.prizes.length);  // 全售罄/機率0：隨機落點（建議留一個「不限份數」獎項）
     var r=Math.random()*total, acc=0;
-    for(var i=0;i<cfg.prizes.length;i++){ acc+=Math.max(0,cfg.prizes[i].weight||0); if(r<acc) return i; }
+    for(var i=0;i<cfg.prizes.length;i++){ acc+=effWeight(cfg.prizes[i]); if(r<acc) return i; }
     return cfg.prizes.length-1;
   }
 
@@ -349,7 +430,7 @@
 
   // ===== 分享連結（把設定編碼進網址，傳給客人即為同一組設定）=====
   function encodeShare(){
-    var data={ prizes:cfg.prizes, sound:cfg.sound, bgm:cfg.bgm };
+    var data={ prizes:cfg.prizes.map(function(p){ return {name:p.name, weight:p.weight, qty:p.qty||0}; }), sound:cfg.sound, bgm:cfg.bgm };
     var b64=btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
     return location.origin+location.pathname+"#c="+b64;
   }
@@ -358,7 +439,7 @@
     try{
       var b64=m[1].replace(/-/g,"+").replace(/_/g,"/");
       var data=JSON.parse(decodeURIComponent(escape(atob(b64))));
-      if(data.prizes && data.prizes.length) cfg.prizes=data.prizes;
+      if(data.prizes && data.prizes.length) cfg.prizes=data.prizes.map(function(p){ p.won=0; return p; });
       if(data.sound) cfg.sound=data.sound;
       if(typeof data.bgm==="string") cfg.bgm=data.bgm;
       save();
@@ -409,7 +490,9 @@
   }
   function finishSpin(){
     spinning=false; spinBtn.disabled=false;
-    var name=cfg.prizes[pendingWin] ? cfg.prizes[pendingWin].name : "";
+    var p=cfg.prizes[pendingWin];
+    awardStock(p);   // 有限份數 → 扣庫存（同步時走雲端原子交易，共用一池）
+    var name=p ? p.name : "";
     resultEl.innerHTML="恭喜抽中　<b>"+escapeHtml(name)+"</b>";
     resultEl.classList.add("show");
     burst(); playReveal();
@@ -443,23 +526,29 @@
     $("bgmSel").value = cfg.bgm;
     var rows="";
     cfg.prizes.forEach(function(p,i){
-      rows += '<div class="prize-row">'
-        + '<input type="text" data-i="'+i+'" data-k="name" value="'+escapeHtml(p.name)+'" placeholder="獎項名稱">'
-        + '<input class="w" type="number" min="0" step="1" data-i="'+i+'" data-k="weight" value="'+p.weight+'">'
-        + '<span class="pct" data-pct="'+i+'">—</span>'
-        + '<button class="del" data-del="'+i+'">✕</button></div>';
+      rows += '<div class="prize-card">'
+        + '<div class="pc-top">'
+        +   '<input type="text" class="name" data-i="'+i+'" data-k="name" value="'+escapeHtml(p.name)+'" placeholder="獎項名稱">'
+        +   '<button class="del" data-del="'+i+'">✕</button>'
+        + '</div>'
+        + '<div class="pc-nums">'
+        +   '<label>機率 <input type="number" min="0" step="1" data-i="'+i+'" data-k="weight" value="'+p.weight+'"></label>'
+        +   '<label>份數 <input type="number" min="0" step="1" data-i="'+i+'" data-k="qty" value="'+(p.qty||0)+'"></label>'
+        +   '<span class="pc-stat" data-stat="'+i+'">—</span>'
+        + '</div></div>';
     });
     $("prizeRows").innerHTML=rows;
     bindRows();
-    refreshPct();
+    renderSyncUI();
+    refreshStat();
   }
   function bindRows(){
     $("prizeRows").querySelectorAll("input").forEach(function(inp){
       inp.addEventListener("input", function(){
         var p=cfg.prizes[inp.dataset.i]; if(!p) return;
-        if(inp.dataset.k==="weight") p.weight=Math.max(0,Number(inp.value)||0);
-        else p.name=inp.value;
-        refreshPct();
+        var k=inp.dataset.k;
+        if(k==="name") p.name=inp.value; else p[k]=Math.max(0,Number(inp.value)||0);
+        refreshStat();
       });
     });
     $("prizeRows").querySelectorAll(".del").forEach(function(btn){
@@ -469,13 +558,17 @@
       });
     });
   }
-  function refreshPct(){
-    var total=cfg.prizes.reduce(function(a,p){ return a+Math.max(0,p.weight||0); },0);
+  function refreshStat(){
+    var total=cfg.prizes.reduce(function(a,p){ return a+effWeight(p); },0);
     cfg.prizes.forEach(function(p,i){
-      var el=document.querySelector('[data-pct="'+i+'"]'); if(!el) return;
-      el.textContent = total>0 ? (Math.max(0,p.weight||0)/total*100).toFixed(1)+"%" : "—";
+      var el=document.querySelector('[data-stat="'+i+'"]'); if(!el) return;
+      var pct = total>0 ? (effWeight(p)/total*100).toFixed(1)+"%" : "0%";
+      var used=wonOf(p), sold = p.qty>0 && used>=p.qty, stock;
+      if(!(p.qty>0)) stock="不限";
+      else stock = sold ? "售罄" : ("剩 "+(p.qty-used)+"/"+p.qty);
+      el.innerHTML = '實際 '+pct+' ・ <b'+(sold?' style="color:#c0392b"':'')+'>'+stock+'</b>';
     });
-    $("warn").textContent = total<=0 ? "⚠ 機率權重全部為 0，請至少給一個獎項權重。" : "";
+    $("warn").textContent = total<=0 ? "⚠ 目前沒有可中獎的獎項（都售罄或機率 0）。建議保留一個「不限份數」的獎項。" : "";
   }
   function openPanel(){ renderPanel(); mask.classList.add("open"); }
   function closePanel(){ mask.classList.remove("open"); }
@@ -493,8 +586,14 @@
   $("bgmSel").addEventListener("change", function(){ cfg.bgm=this.value; bgmUserOff=false; save(); applyBgm(); });
   $("shareBtn").addEventListener("click", shareLink);
   $("musicBtn").addEventListener("click", toggleBgm);
+  $("syncOn").addEventListener("change", function(){ setSyncEnabled(this.checked); });
+  $("syncRoom").addEventListener("change", function(){ setSyncRoom(this.value); });
+  $("resetStock").addEventListener("click", function(){
+    cfg.prizes.forEach(function(p){ p.won=0; }); resetStockCloud(); save(); renderPanel();
+    $("warn").textContent="✓ 已重設庫存，所有份數回到全新。"+(SYNC.enabled?"（兩台同步）":"");
+  });
   $("addPrize").addEventListener("click", function(){
-    cfg.prizes.push({ name:"新獎項", weight:10 }); renderPanel();
+    cfg.prizes.push({ name:"新獎項", weight:10, qty:0 }); renderPanel();
     var rows=$("prizeRows"); rows.scrollTop=rows.scrollHeight;
   });
   mask.addEventListener("click", function(e){ if(e.target===mask) closePanel(); });
@@ -505,6 +604,7 @@
   buildWheel();
   initSnow();
   updateMusicBtn();
+  syncInit();            // 若已開啟雲端同步，連線
 })();
 </script>
 </body>
