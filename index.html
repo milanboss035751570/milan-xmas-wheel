@@ -186,6 +186,11 @@
       </select>
     </div>
 
+    <div class="sec-title">分享給客人</div>
+    <p class="hint" style="margin:0 0 8px;">把目前的獎項、機率、音樂編碼成一條連結。客人打開這條連結，看到的就是你現在設定的這組（存在你裝置的設定不會自動跟著走，要用這條連結）。</p>
+    <button class="add-btn" id="shareBtn" style="border-style:solid; background:rgba(79,122,74,.1); border-color:#4f7a4a; color:#3c5e38;">🔗 複製分享連結</button>
+    <div class="warn" id="shareMsg" style="color:#3c5e38;"></div>
+
     <div class="panel-actions">
       <button class="btn ghost" id="closePanel">關閉</button>
       <button class="btn primary" id="savePanel">儲存並回到轉盤</button>
@@ -342,6 +347,31 @@
     b.textContent = playing ? "🎵" : "🔇"; b.classList.toggle("off", !playing);
   }
 
+  // ===== 分享連結（把設定編碼進網址，傳給客人即為同一組設定）=====
+  function encodeShare(){
+    var data={ prizes:cfg.prizes, sound:cfg.sound, bgm:cfg.bgm };
+    var b64=btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+    return location.origin+location.pathname+"#c="+b64;
+  }
+  function applyShareFromUrl(){
+    var m=(location.hash||"").match(/[#&]c=([^&]+)/); if(!m) return;
+    try{
+      var b64=m[1].replace(/-/g,"+").replace(/_/g,"/");
+      var data=JSON.parse(decodeURIComponent(escape(atob(b64))));
+      if(data.prizes && data.prizes.length) cfg.prizes=data.prizes;
+      if(data.sound) cfg.sound=data.sound;
+      if(typeof data.bgm==="string") cfg.bgm=data.bgm;
+      save();
+    }catch(e){}
+  }
+  function shareLink(){
+    var url=encodeShare();
+    function done(){ var m=$("shareMsg"); if(m) m.textContent="✓ 已複製！把連結貼給客人即可。"; }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(url).then(done, function(){ window.prompt("複製下面連結傳給客人：", url); });
+    } else { window.prompt("複製下面連結傳給客人：", url); }
+  }
+
   // ===== 背景雪花 =====
   var snowEl=$("snow"), sx=snowEl.getContext("2d"), flakes=[], sraf=null;
   function snowResize(){ snowEl.width=innerWidth; snowEl.height=innerHeight; }
@@ -461,6 +491,7 @@
   $("soundOn").addEventListener("change", function(){ cfg.sound.on=this.checked; if(cfg.sound.on) audioUnlock(); save(); });
   $("revealSound").addEventListener("change", function(){ cfg.sound.reveal=this.value; save(); if(cfg.sound.on) playReveal(); });
   $("bgmSel").addEventListener("change", function(){ cfg.bgm=this.value; bgmUserOff=false; save(); applyBgm(); });
+  $("shareBtn").addEventListener("click", shareLink);
   $("musicBtn").addEventListener("click", toggleBgm);
   $("addPrize").addEventListener("click", function(){
     cfg.prizes.push({ name:"新獎項", weight:10 }); renderPanel();
@@ -470,6 +501,7 @@
   window.addEventListener("resize", function(){ resize(); snowResize(); });
 
   // ===== 啟動 =====
+  applyShareFromUrl();   // 若網址帶分享設定，先套用
   buildWheel();
   initSnow();
   updateMusicBtn();
