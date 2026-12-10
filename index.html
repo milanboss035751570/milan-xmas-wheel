@@ -286,6 +286,9 @@
     document.getElementById("syncOn").checked=SYNC.enabled; document.getElementById("syncRoom").value=SYNC.room; setSyncStatus(); }
   function syncBase(){ return "rooms/xmas-"+(SYNC.room||"milan"); }
   function syncInit(){
+    // 網址帶 ?room=XXX（各分店專屬連結）→ 鎖定該房間並自動開同步
+    var rm=(location.search||"").match(/[?&]room=([^&#]+)/);
+    if(rm){ var r=decodeURIComponent(rm[1]).trim(); if(r){ SYNC.room=r; SYNC.enabled=true; saveSyncPrefs(); } }
     if(!SYNC.enabled){ setSyncStatus(); return; }
     if(typeof firebase==="undefined"||!firebase.initializeApp){ setSyncStatus("無法載入 Firebase（檢查網路）","err"); return; }
     try{ if(!(firebase.apps&&firebase.apps.length)) firebase.initializeApp(FIREBASE_CONFIG); SYNC.db=firebase.database(); }
