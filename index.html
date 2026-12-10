@@ -115,6 +115,11 @@
     border:1px solid var(--line); font-size:14px; font-weight:600; cursor:pointer; font-family:inherit; }
   .sec-title{ margin:16px 0 4px; font-size:13px; color:var(--muted); }
   .sync-status.ok{ color:#3c5e38; } .sync-status.err{ color:#c0392b; }
+  .pass-panel{ width:min(340px,92vw); text-align:center; }
+  .pass-row{ display:flex; gap:8px; align-items:center; margin:16px 0 4px; }
+  .pass-row input{ flex:1; padding:13px 14px; border-radius:11px; border:1px solid var(--line); background:#fff; color:var(--ink); font-size:20px; letter-spacing:.35em; text-align:center; font-family:inherit; }
+  .pass-eye{ width:48px; height:48px; flex:none; border-radius:11px; border:1px solid var(--line); background:#fff; cursor:pointer; font-size:20px; }
+  .back-pass{ width:120px; padding:7px 10px; border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--ink); font-size:14px; text-align:right; font-family:inherit; }
   .panel-actions{ display:flex; gap:10px; margin-top:18px; }
   .btn{ flex:1; padding:12px; border-radius:11px; cursor:pointer; font-size:14px; font-weight:700; border:1px solid var(--line); }
   .btn.ghost{ background:transparent; color:var(--muted); }
@@ -154,6 +159,21 @@
 </div>
 
 <!-- 後台 -->
+<div class="mask" id="passMask">
+  <div class="panel pass-panel">
+    <h2>後台密碼</h2>
+    <p class="hint" style="margin:4px 0 0;">請輸入通關碼進入設定</p>
+    <div class="pass-row">
+      <input type="password" id="passInput" inputmode="numeric" placeholder="＊＊＊＊" autocomplete="off">
+      <button class="pass-eye" id="passEye" type="button" title="顯示／隱藏">🙈</button>
+    </div>
+    <div class="warn" id="passErr" style="text-align:center;"></div>
+    <div class="panel-actions">
+      <button class="btn ghost" id="passCancel">取消</button>
+      <button class="btn primary" id="passOk">進入</button>
+    </div>
+  </div>
+</div>
 <div class="mask" id="mask">
   <div class="panel">
     <h2>後台設定</h2>
@@ -200,6 +220,12 @@
     </div>
     <div class="warn" id="syncStatus" style="color:var(--muted);">未連線</div>
 
+    <div class="sec-title">後台密碼</div>
+    <div class="field" style="border:none;">
+      <label for="backPass">進入設定的通關碼</label>
+      <input type="text" id="backPass" class="back-pass" autocomplete="off">
+    </div>
+
     <div class="sec-title">分享給客人</div>
     <p class="hint" style="margin:0 0 8px;">把目前的獎項、機率、音樂編碼成一條連結。客人打開這條連結，看到的就是你現在設定的這組（存在你裝置的設定不會自動跟著走，要用這條連結）。</p>
     <button class="add-btn" id="shareBtn" style="border-style:solid; background:rgba(79,122,74,.1); border-color:#4f7a4a; color:#3c5e38;">🔗 複製分享連結</button>
@@ -216,6 +242,7 @@
 (function(){
   "use strict";
   var DEFAULT = {
+    pass: "1688",
     sound: { on:true, reveal:"openbell" },
     bgm: "none",
     prizes: [
@@ -520,6 +547,7 @@
 
   // ===== 後台 =====
   function renderPanel(){
+    $("backPass").value = (cfg.pass==null?"":cfg.pass);
     $("soundOn").checked = !!cfg.sound.on;
     $("revealSound").value = cfg.sound.reveal;
     $("bgmSel").value = cfg.bgm;
@@ -571,18 +599,32 @@
   }
   function openPanel(){ renderPanel(); mask.classList.add("open"); }
   function closePanel(){ mask.classList.remove("open"); }
+  // ===== 後台密碼鎖 =====
+  var unlocked=false;
+  function tryGear(){ if(unlocked){ openPanel(); return; }
+    $("passInput").value=""; $("passInput").type="password"; $("passEye").textContent="🙈"; $("passErr").textContent="";
+    $("passMask").classList.add("open"); setTimeout(function(){ $("passInput").focus(); },60); }
+  function closePass(){ $("passMask").classList.remove("open"); }
+  function submitPass(){ if($("passInput").value===String(cfg.pass==null?"":cfg.pass)){ unlocked=true; closePass(); openPanel(); }
+    else { $("passErr").textContent="通關碼錯誤"; $("passInput").value=""; $("passInput").focus(); } }
   function savePanel(){ cfg.prizes=cfg.prizes.filter(function(p){ return (p.name||"").trim()!==""; });
     if(cfg.prizes.length<2) cfg.prizes=clone(DEFAULT).prizes;
     save(); buildWheel(); closePanel(); resultEl.classList.remove("show"); }
 
   // ===== 綁定 =====
   spinBtn.addEventListener("click", spin);
-  $("gear").addEventListener("click", openPanel);
+  $("gear").addEventListener("click", tryGear);
+  $("passOk").addEventListener("click", submitPass);
+  $("passCancel").addEventListener("click", closePass);
+  $("passInput").addEventListener("keydown", function(e){ if(e.key==="Enter") submitPass(); });
+  $("passEye").addEventListener("click", function(){ var i=$("passInput"); var hide=i.type==="password"; i.type=hide?"text":"password"; this.textContent=hide?"👁":"🙈"; i.focus(); });
+  $("passMask").addEventListener("click", function(e){ if(e.target===this) closePass(); });
   $("closePanel").addEventListener("click", closePanel);
   $("savePanel").addEventListener("click", savePanel);
   $("soundOn").addEventListener("change", function(){ cfg.sound.on=this.checked; if(cfg.sound.on) audioUnlock(); save(); });
   $("revealSound").addEventListener("change", function(){ cfg.sound.reveal=this.value; save(); if(cfg.sound.on) playReveal(); });
   $("bgmSel").addEventListener("change", function(){ cfg.bgm=this.value; bgmUserOff=false; save(); applyBgm(); });
+  $("backPass").addEventListener("input", function(){ cfg.pass=this.value; save(); });
   $("shareBtn").addEventListener("click", shareLink);
   $("musicBtn").addEventListener("click", toggleBgm);
   $("syncOn").addEventListener("change", function(){ setSyncEnabled(this.checked); });
