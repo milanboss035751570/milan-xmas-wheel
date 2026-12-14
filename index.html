@@ -346,6 +346,19 @@
   function polar(cx,cy,r,deg){ var a=(deg-90)*Math.PI/180; return { x:cx+r*Math.cos(a), y:cy+r*Math.sin(a) }; }
 
   // ===== 畫轉盤 =====
+  function labelWidth(str){ var w=0; Array.from(str).forEach(function(c){ w += /[\u0000-ÿ]/.test(c)?0.56:1; }); return w; }
+  function splitTwo(name){   // 過長名稱斷成兩行：優先在空白處、盡量左右等寬
+    var chars=Array.from(name), half=labelWidth(name)/2, best, bestD=1e9;
+    var spaces=[]; chars.forEach(function(c,i){ if(c===" "||c==="　") spaces.push(i); });
+    if(spaces.length){
+      best=spaces[0];
+      spaces.forEach(function(i){ var d=Math.abs(labelWidth(chars.slice(0,i).join(""))-half); if(d<bestD){ bestD=d; best=i; } });
+      return [chars.slice(0,best).join("").trim(), chars.slice(best+1).join("").trim()];
+    }
+    best=Math.max(1,Math.round(chars.length/2));
+    for(var i=1;i<chars.length;i++){ var d=Math.abs(labelWidth(chars.slice(0,i).join(""))-half); if(d<bestD){ bestD=d; best=i; } }
+    return [chars.slice(0,best).join(""), chars.slice(best).join("")];
+  }
   function buildWheel(){
     var n=cfg.prizes.length, seg=360/n, cx=200, cy=200, r=190, s="";
     s += '<svg viewBox="0 0 400 400">';
@@ -363,10 +376,16 @@
       var base = n<=6?26 : n<=8?22 : n<=10?18 : 15;
       var maxChars = n<=6?6 : n<=8?5 : 4;
       var len = Array.from(p.name).length;
-      var fs = len<=maxChars ? base : Math.max(12, Math.round(base*maxChars/len));
+      var lines = len > maxChars*2 ? splitTwo(p.name) : [p.name];
+      var longest = lines.reduce(function(m,l){ return Math.max(m, Array.from(l).length); }, 0);
+      var fs = longest<=maxChars ? base : Math.max(13, Math.round(base*maxChars/longest));
+      var inner;
+      if(lines.length<2){ inner = escapeHtml(lines[0]); }
+      else { inner = '<tspan x="'+lp.x.toFixed(1)+'" dy="-0.58em">'+escapeHtml(lines[0])+'</tspan>'
+                   + '<tspan x="'+lp.x.toFixed(1)+'" dy="1.16em">'+escapeHtml(lines[1])+'</tspan>'; }
       s += '<text x="'+lp.x.toFixed(1)+'" y="'+lp.y.toFixed(1)+'" fill="'+col.tx+'" '
          + 'font-size="'+fs+'" font-weight="800" text-anchor="middle" dominant-baseline="middle" '
-         + 'transform="rotate('+rot.toFixed(1)+' '+lp.x.toFixed(1)+' '+lp.y.toFixed(1)+')">'+escapeHtml(p.name)+'</text>';
+         + 'transform="rotate('+rot.toFixed(1)+' '+lp.x.toFixed(1)+' '+lp.y.toFixed(1)+')">'+inner+'</text>';
     });
     // 燈泡
     var bulbs=Math.max(16, n*4);
