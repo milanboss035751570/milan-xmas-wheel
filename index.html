@@ -182,6 +182,7 @@
     <div id="prizeRows"></div>
     <button class="add-btn" id="addPrize">＋ 新增獎項</button>
     <button class="add-btn" id="resetStock" style="margin-top:8px; border-style:solid; border-color:var(--orange); color:var(--orange); background:rgba(200,98,47,.07);">↺ 重設庫存（所有份數歸零重算）</button>
+    <button class="add-btn" id="restoreDefault" style="margin-top:8px; border-style:solid; border-color:var(--gold-deep); color:var(--gold-deep); background:rgba(203,162,78,.1);">⭐ 還原成官方預設獎項（覆蓋目前設定）</button>
     <div class="warn" id="warn"></div>
 
     <div class="sec-title">音效</div>
@@ -635,6 +636,14 @@
   $("resetStock").addEventListener("click", function(){
     cfg.prizes.forEach(function(p){ p.won=0; }); resetStockCloud(); save(); renderPanel();
     $("warn").textContent="✓ 已重設庫存，所有份數回到全新。"+(SYNC.enabled?"（兩台同步）":"");
+  });
+  $("restoreDefault").addEventListener("click", function(){
+    if(!confirm("要把獎項、機率、份數、音效、背景音樂\n全部還原成官方預設嗎？\n（會覆蓋目前這個房間的設定，無法復原）")) return;
+    var d=clone(DEFAULT);
+    cfg.prizes=d.prizes; cfg.sound=d.sound; cfg.bgm=d.bgm;   // 保留密碼與房間
+    cfg.prizes.forEach(function(p){ p.won=0; }); resetStockCloud();
+    save(); applyBgm(); buildWheel(); renderPanel(); resultEl.classList.remove("show");
+    $("warn").textContent="✓ 已還原成官方預設。"+(SYNC.enabled?"（已同步到房間 "+SYNC.room+"）":"");
   });
   $("addPrize").addEventListener("click", function(){
     cfg.prizes.push({ name:"新獎項", weight:10, qty:0 }); renderPanel();
